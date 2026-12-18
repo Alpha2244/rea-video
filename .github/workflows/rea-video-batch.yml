@@ -1,0 +1,100 @@
+name: rea-video batch (YouTube channel, parallel)
+
+# Put this file at .github/workflows/rea-video-batch.yml in YOUR FORK of JuneYaooo/rea-video.
+# Fork -> Actions tab -> "rea-video batch" -> Run workflow.
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel_url:
+        description: "Channel videos page, sorted by popularity"
+        default: "https://www.youtube.com/@PaperBillionsTV/videos?view=0&sort=p"
+      top_n:
+        description: "How many top videos to process"
+        default: "10"
+      urls:
+        description: "Optional: video URLs (one per line). Overrides channel discovery."
+        required: false
+        default: ""
+      parallel:
+        description: "Max parallel workers (GitHub free plan caps at 20)"
+        default: "20"
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      videos: ${{ steps.list.outputs.videos }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -U yt-dlp
+      - name: Build video list
+        id: list
+        env:
+          CHANNEL_URL: ${{ inputs.channel_url }}
+          TOP_N: ${{ inputs.top_n }}
+          URLS: ${{ inputs.urls }}
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+        run: |
+          python yt-batch/discover.py > videos.json || { echo "discover failed"; exit 1; }
+          cat videos.json
+          echo "videos=$(python -c 'import json;print(json.dumps(json.load(open("videos.json"))))')" >> "$GITHUB_OUTPUT"
+
+  process:
+    needs: discover
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.parallel) }}
+      matrix:
+        video: ${{ fromJSON(needs.discover.outputs.videos) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: System deps
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Install rea-video
+        run: pip install -e ".[ocr,asr]" yt-dlp
+      - name: Get the video file
+        env:
+          GH_TOKEN: ${{ github.token }}
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+          COBALT_API_URL: ${{ secrets.COBALT_API_URL }}
+          COBALT_API_KEY: ${{ secrets.COBALT_API_KEY }}
+        run: bash yt-batch/fetch.sh "${{ matrix.video.id }}" "${{ matrix.video.url }}" input.mp4
+      - name: Decompose (tools-only, offline, no API keys)
+        run: |
+          mkdir -p out
+          rea-video --lang en decompose input.mp4 -o "out/${{ matrix.video.id }}" --ocr-lang en --no-vlm
+          echo "${{ matrix.video.title }}" > "out/${{ matrix.video.id }}/TITLE.txt"
+          echo "${{ matrix.video.url }}"   > "out/${{ matrix.video.id }}/URL.txt"
+      - name: Drop heavy files before upload
+        run: |
+          rm -f input.mp4
+          find out -name '*.wav' -size +20M -delete || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: breakdown-${{ matrix.video.id }}
+          path: out/${{ matrix.video.id }}
+          retention-days: 14
+
+  merge:
+    needs: process
+    if: always() && needs.process.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: collected
+          pattern: breakdown-*
+      - run: python yt-batch/merge.py collected > collected/INDEX.md && cat collected/INDEX.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ALL-breakdowns
+          path: collected
+          retention-days: 14

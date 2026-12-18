@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# usage: fetch.sh <video_id> <url> <out.mp4>
+# Tries, in order: (1) pre-uploaded GitHub Release asset, (2) yt-dlp (+ cookies), (3) a cobalt-style download API.
+set -u
+ID="$1"; URL="$2"; OUT="$3"
+ok() { [ -s "$OUT" ] && ffprobe -v error -show_entries format=duration -of csv=p=0 "$OUT" >/dev/null 2>&1; }
+
+# 1) Release asset named <id>.mp4 under tag "videos" (upload them from a machine where downloads work)
+gh release download videos -p "$ID.mp4" -O "$OUT" --clobber 2>/dev/null && ok && { echo "source: release asset"; exit 0; }
+
+# 2) yt-dlp
+COOK=()
+if [ -n "${YT_COOKIES:-}" ]; then printf '%s' "$YT_COOKIES" > cookies.txt; COOK=(--cookies cookies.txt); fi
+yt-dlp "${COOK[@]}" -f "bv*[height<=720]+ba/b[height<=720]/b" --merge-output-format mp4 -o "$OUT" "$URL" && ok && { echo "source: yt-dlp"; exit 0; }
+
+# 3) cobalt-compatible API (self-hosted or one you have a key for)
+if [ -n "${COBALT_API_URL:-}" ]; then
+  AUTH=(); [ -n "${COBALT_API_KEY:-}" ] && AUTH=(-H "Authorization: Api-Key $COBALT_API_KEY")
+  RESP=$(curl -s -X POST "$COBALT_API_URL" -H "Accept: application/json" -H "Content-Type: application/json" "${AUTH[@]}" \
+         -d "{\"url\":\"$URL\",\"videoQuality\":\"720\"}")
+  DL=$(printf '%s' "$RESP" | python3 -c 'import sys,json; j=json.load(sys.stdin); print(j.get("url",""))')
+  if [ -n "$DL" ]; then curl -sL "$DL" -o "$OUT"; ok && { echo "source: cobalt"; exit 0; }; fi
+  echo "cobalt response: $RESP"
+fi
+
+echo "ERROR: could not obtain $ID. Upload $ID.mp4 to the 'videos' release or set YT_COOKIES / COBALT_API_URL." >&2
+exit 1
