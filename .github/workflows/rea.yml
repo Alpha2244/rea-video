@@ -1,0 +1,50 @@
+name: PaperBillionsTV 15-Video Style Breakdown
+
+on:
+  workflow_dispatch:
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 15
+      matrix:
+        video_index: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+
+    steps:
+      - name: Checkout forked rea-video repo
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg, yt-dlp, and rea-video
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          pip install --no-cache-dir -U yt-dlp .
+
+      - name: Download regular video #${{ matrix.video_index }} from @PaperBillionsTV
+        run: |
+          mkdir -p input
+          yt-dlp --playlist-items ${{ matrix.video_index }} \
+            --extractor-args "youtube:player_client=android,web" \
+            -f "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best" \
+            -o "input/video_${{ matrix.video_index }}_%(id)s.%(ext)s" \
+            "https://youtube.com"
+
+      - name: Run visual & color breakdown
+        run: |
+          VIDEO_FILE=$(ls input/* | head -n 1)
+          VIDEO_NAME=$(basename "$VIDEO_FILE" | sed 's/\.[^.]*$//')
+          python -m rea_video --lang en decompose "$VIDEO_FILE" \
+            -o "output/$VIDEO_NAME" \
+            --no-vlm --no-stems --no-asr --no-speakers --no-packaging
+
+      - name: Upload VIDEO.md and report.html
+        uses: actions/upload-artifact@v4
+        with:
+          name: paperbillions-video-${{ matrix.video_index }}
+          path: output/
