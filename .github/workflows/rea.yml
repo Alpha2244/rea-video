@@ -21,24 +21,31 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install FFmpeg, yt-dlp, and rea-video
+      - name: Install FFmpeg, Deno, yt-dlp, and rea-video
         run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg
+          sudo apt-get update && sudo apt-get install -y ffmpeg unzip
+          curl -fsSL https://deno.land | sh
+          echo "$HOME/.deno/bin" >> $GITHUB_PATH
           pip install --no-cache-dir -U yt-dlp .
 
       - name: Download regular video #${{ matrix.video_index }} from @PaperBillionsTV
         run: |
           mkdir -p input
           yt-dlp --playlist-items ${{ matrix.video_index }} \
-            --extractor-args "youtube:player_client=android,web" \
             -f "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best" \
+            --merge-output-format mp4 \
             -o "input/video_${{ matrix.video_index }}_%(id)s.%(ext)s" \
             "https://youtube.com"
+          ls -lh input/
 
       - name: Run visual & color breakdown
         run: |
-          VIDEO_FILE=$(ls input/* | head -n 1)
-          VIDEO_NAME=$(basename "$VIDEO_FILE" | sed 's/\.[^.]*$//')
+          VIDEO_FILE=$(find input -type f -name "*.mp4" | head -n 1)
+          if [ -z "$VIDEO_FILE" ]; then
+            echo "ERROR: No MP4 downloaded."
+            exit 1
+          fi
+          VIDEO_NAME=$(basename "$VIDEO_FILE" .mp4)
           python -m rea_video --lang en decompose "$VIDEO_FILE" \
             -o "output/$VIDEO_NAME" \
             --no-vlm --no-stems --no-asr --no-speakers --no-packaging
