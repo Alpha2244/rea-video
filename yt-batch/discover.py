@@ -1,6 +1,14 @@
 """Print a JSON list [{id,url,title}] of the top-N popular videos (or the URLs given)."""
 import json, os, subprocess, sys, tempfile
 
+if os.environ.get("USE_RELEASE", "").lower() == "true":
+    r = subprocess.run(["gh", "release", "view", "videos", "--json", "assets", "--jq", ".assets[].name"], capture_output=True, text=True)
+    names = [n for n in r.stdout.split() if n.endswith(".mp4")]
+    if not names:
+        sys.stderr.write("No .mp4 assets in release 'videos'\n" + r.stderr); sys.exit(1)
+    print(json.dumps([{"id": n[:-4], "url": "release", "title": n[:-4]} for n in names]))
+    sys.exit(0)
+
 top_n = int(os.environ.get("TOP_N", "10"))
 urls = [u.strip() for u in os.environ.get("URLS", "").splitlines() if u.strip()]
 channel = os.environ.get("CHANNEL_URL", "")
