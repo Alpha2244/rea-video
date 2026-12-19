@@ -5,6 +5,12 @@ set -u
 ID="$1"; URL="$2"; OUT="$3"
 ok() { [ -s "$OUT" ] && ffprobe -v error -show_entries format=duration -of csv=p=0 "$OUT" >/dev/null 2>&1; }
 
+# 0) Direct download link pasted by the user (lines: VIDEOID=https://...)
+if [ -n "${DIRECT_LINKS:-}" ]; then
+  L=$(printf '%s\n' "$DIRECT_LINKS" | grep -F "$ID=" | head -1 | cut -d= -f2-)
+  if [ -n "$L" ]; then curl -fL --retry 3 -o "$OUT" "$L" && ok && { echo "source: direct link"; exit 0; }; echo "direct link failed"; fi
+fi
+
 # 1) Release asset named <id>.mp4 under tag "videos" (upload them from a machine where downloads work)
 gh release download videos -p "$ID.mp4" -O "$OUT" --clobber 2>/dev/null && ok && { echo "source: release asset"; exit 0; }
 
