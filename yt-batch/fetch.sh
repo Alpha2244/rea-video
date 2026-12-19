@@ -11,7 +11,13 @@ gh release download videos -p "$ID.mp4" -O "$OUT" --clobber 2>/dev/null && ok &&
 # 2) yt-dlp
 COOK=()
 if [ -n "${YT_COOKIES:-}" ]; then printf '%s' "$YT_COOKIES" > cookies.txt; COOK=(--cookies cookies.txt); fi
-yt-dlp "${COOK[@]}" -f "bv*[height<=720]+ba/b[height<=720]/b" --merge-output-format mp4 -o "$OUT" "$URL" && ok && { echo "source: yt-dlp"; exit 0; }
+FMT=(-f "bv*[height<=720]+ba/b[height<=720]/b" --merge-output-format mp4 -o "$OUT")
+if [ -n "${BRIGHTDATA_PROXY:-}" ]; then
+  yt-dlp --proxy "$BRIGHTDATA_PROXY" "${COOK[@]}" --js-runtimes node "${FMT[@]}" "$URL" && ok && { echo "source: yt-dlp via Bright Data proxy"; exit 0; }
+  yt-dlp --proxy "$BRIGHTDATA_PROXY" "${COOK[@]}" "${FMT[@]}" "$URL" && ok && { echo "source: yt-dlp via Bright Data proxy (no js)"; exit 0; }
+fi
+yt-dlp "${COOK[@]}" --js-runtimes node "${FMT[@]}" "$URL" && ok && { echo "source: yt-dlp"; exit 0; }
+yt-dlp "${COOK[@]}" "${FMT[@]}" "$URL" && ok && { echo "source: yt-dlp (no js runtime)"; exit 0; }
 
 # 3) cobalt-compatible API (self-hosted or one you have a key for)
 if [ -n "${COBALT_API_URL:-}" ]; then
