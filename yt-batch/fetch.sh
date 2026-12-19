@@ -14,6 +14,16 @@ fi
 # 1) Release asset named <id>.mp4 under tag "videos" (upload them from a machine where downloads work)
 gh release download videos -p "$ID.mp4" -O "$OUT" --clobber 2>/dev/null && ok && { echo "source: release asset"; exit 0; }
 
+# 1b) Apify YouTube download actor (free $5/month plan) - needs secret APIFY_TOKEN
+if [ -n "${APIFY_TOKEN:-}" ] && [ -f yt-batch/apify_fetch.py ]; then
+  AURL=$(python3 yt-batch/apify_fetch.py "$URL")
+  if [ -n "$AURL" ]; then
+    SEP='?'; case "$AURL" in *\?*) SEP='&';; esac
+    curl -fL --retry 3 -o "$OUT" "$AURL" || curl -fL --retry 3 -o "$OUT" "${AURL}${SEP}token=$APIFY_TOKEN"
+    ok && { echo "source: apify"; exit 0; }
+  fi
+fi
+
 # 2) yt-dlp
 COOK=()
 if [ -n "${YT_COOKIES:-}" ]; then printf '%s' "$YT_COOKIES" > cookies.txt; COOK=(--cookies cookies.txt); fi
