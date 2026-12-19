@@ -16,6 +16,13 @@ on:
         description: "Optional: video URLs (one per line). Overrides channel discovery."
         required: false
         default: ""
+      direct_links:
+        description: "Optional: lines VIDEOID=direct-download-URL from a downloader site"
+        required: false
+        default: ""
+      use_release:
+        description: "true = process every .mp4 in the release named videos"
+        default: "false"
       parallel:
         description: "Max parallel workers (GitHub free plan caps at 20)"
         default: "20"
@@ -36,6 +43,8 @@ jobs:
           CHANNEL_URL: ${{ inputs.channel_url }}
           TOP_N: ${{ inputs.top_n }}
           URLS: ${{ inputs.urls }}
+          USE_RELEASE: ${{ inputs.use_release }}
+          GH_TOKEN: ${{ github.token }}
           YT_COOKIES: ${{ secrets.YT_COOKIES }}
         run: |
           python yt-batch/discover.py > videos.json || { echo "discover failed"; exit 1; }
@@ -62,6 +71,7 @@ jobs:
       - name: Get the video file
         env:
           GH_TOKEN: ${{ github.token }}
+          DIRECT_LINKS: ${{ inputs.direct_links }}
           YT_COOKIES: ${{ secrets.YT_COOKIES }}
           COBALT_API_URL: ${{ secrets.COBALT_API_URL }}
           BRIGHTDATA_PROXY: ${{ secrets.BRIGHTDATA_PROXY }}
