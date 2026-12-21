@@ -16,7 +16,7 @@ gh release download videos -p "$ID.mp4" -O "$OUT" --clobber 2>/dev/null && ok &&
 
 # 1b) Apify YouTube download actor (free $5/month plan) - needs secret APIFY_TOKEN
 if [ -n "${APIFY_TOKEN:-}" ] && [ -f yt-batch/apify_fetch.py ]; then
-  AURL=$(python3 yt-batch/apify_fetch.py "$URL")
+  AURL=$(python3 yt-batch/apify_fetch.py "$URL" 2> apify.err); cat apify.err
   if [ -n "$AURL" ]; then
     SEP='?'; case "$AURL" in *\?*) SEP='&';; esac
     curl -fL --retry 3 -o "$OUT" "$AURL" || curl -fL --retry 3 -o "$OUT" "${AURL}${SEP}token=$APIFY_TOKEN"
@@ -45,5 +45,6 @@ if [ -n "${COBALT_API_URL:-}" ]; then
   echo "cobalt response: $RESP"
 fi
 
+echo "=========== APIFY REASON (last lines) ==========="; tail -n 6 apify.err 2>/dev/null; echo "================================================"
 echo "ERROR: could not obtain $ID. Upload $ID.mp4 to the 'videos' release or set YT_COOKIES / COBALT_API_URL." >&2
 exit 1
