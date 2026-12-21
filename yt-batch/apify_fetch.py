@@ -18,7 +18,7 @@ def call(method, path, body=None):
 
 inp = {"videoUrls": [URL], "format": "video", "quality": "720p", "videoCodec": "h264", "maxMinutes": 40}
 run = None
-for _ in range(12):  # free plan allows only a few runs at once: retry if refused
+for _ in range(60):  # free plan allows only a few runs at once: retry if refused
     try:
         run = call("POST", f"/acts/{ACTOR}/runs", inp)["data"]
         break
